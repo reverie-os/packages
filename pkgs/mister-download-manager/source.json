@@ -1,0 +1,13 @@
+{
+  "version": "0.6.1",
+  "files": {
+    "x86_64-linux": {
+      "url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.6.1/MisterDownloadManager-0.6.1-linux-x86_64.deb",
+      "hash": "sha256-Uhap6qwf9roSmn9egUKlu5fQtyxEB9ZImCplw/jjWAw="
+    },
+    "aarch64-linux": {
+      "url": "https://github.com/anefzaoui/misterdownloadmanager/releases/download/v0.6.1/MisterDownloadManager-0.6.1-linux-arm64.deb",
+      "hash": "sha256-bG3OI2+Wwo9xVP9OcGKZ86PC73SIJdk1hJabJnO1jH0="
+    }
+  }
+}

@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Look for new releases and write them into the packages' source.json. Prints what changed.
+
+What to look for is in update.json of each package. The checksums come from the list the maker signs, and only if
+that signature is by the key kept here: a release put there by someone else is refused, whatever its page says.
+
+  ./update [package...]
+"""
+import base64, json, os, re, subprocess, sys, tempfile, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent / "pkgs"
+
+
+def fetch(url, token=None):
+    headers = {"User-Agent": "nix-package-updater"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+        return r.read()
+
+
+def signed(key, data, signature):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        os.chmod(tmp, 0o700)
+        (tmp / "data").write_bytes(data)
+        (tmp / "sig").write_bytes(signature)
+        gpg = ["gpg", "--batch", "--quiet", "--homedir", str(tmp)]
+        subprocess.run([*gpg, "--output", str(tmp / "key"), "--dearmor", str(key)], check=True)
+        check = subprocess.run(["gpgv", "--keyring", str(tmp / "key"), str(tmp / "sig"), str(tmp / "data")], capture_output=True)
+        return check.returncode == 0
+
+
+def number(version):
+    return tuple(int(n) for n in version.split("."))
+
+
+def update(package):
+    about = json.loads((package / "update.json").read_text())
+    file = package / "source.json"
+    have = json.loads(file.read_text())["version"] if file.exists() else None
+
+    api = f"https://api.github.com/repos/{about['github']}/releases/latest"
+    tag = json.loads(fetch(api, os.environ.get("GITHUB_TOKEN")))["tag_name"]
+    found = re.fullmatch(re.escape(about["tag"]).replace(r"\{version\}", r"(\d+(?:\.\d+)*)"), tag)
+    if not found:
+        raise SystemExit(f"{package.name}: '{tag}' is not a version")
+    version = found[1]
+    if have and number(version) <= number(have):
+        return None
+
+    base = f"https://github.com/{about['github']}/releases/download/{tag}/"
+    sums = fetch(base + about["sums"])
+    if not signed(package / about["key"], sums, fetch(base + about["signature"])):
+        raise SystemExit(f"{package.name} {version}: the signature is not by the key we know")
+    listed = dict(reversed(line.split(maxsplit=1)) for line in sums.decode().splitlines() if line.strip())
+    listed = {name.lstrip("*"): digest for name, digest in listed.items()}
+
+    files = {}
+    for system, name in about["files"].items():
+        name = name.format(version=version)
+        digest = base64.b64encode(bytes.fromhex(listed[name])).decode()
+        files[system] = {"url": base + name, "hash": f"sha256-{digest}"}
+    file.write_text(json.dumps({"version": version, "files": files}, indent=2) + "\n")
+    return f"{package.name}: {have or 'new'} -> {version}"
+
+
+def main():
+    wanted = [ROOT / name for name in sys.argv[1:]] or sorted(p.parent for p in ROOT.glob("*/update.json"))
+    failed = False
+    for package in wanted:
+        try:
+            news = update(package)
+            if news:
+                print(news)
+        except (SystemExit, Exception) as e:  # one that fails is no reason to skip the others
+            print(f"error: {e if isinstance(e, SystemExit) else f'{package.name}: {e!r}'}", file=sys.stderr)
+            failed = True
+    sys.exit(failed)
+
+
+main()

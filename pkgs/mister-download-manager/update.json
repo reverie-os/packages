@@ -1,0 +1,11 @@
+{
+  "github": "anefzaoui/misterdownloadmanager",
+  "tag": "v{version}",
+  "files": {
+    "x86_64-linux": "MisterDownloadManager-{version}-linux-x86_64.deb",
+    "aarch64-linux": "MisterDownloadManager-{version}-linux-arm64.deb"
+  },
+  "sums": "SHA256SUMS.txt",
+  "signature": "SHA256SUMS.txt.sig",
+  "key": "release-key.asc"
+}
