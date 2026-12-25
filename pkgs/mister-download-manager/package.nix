@@ -52,7 +52,7 @@ stdenv.mkDerivation {
     runHook preInstallCheck
     export HOME=$TMPDIR
     $out/bin/misterdownloadmanager-cli --version | grep -F "${source.version}"
-    printf '\013\000\000\000"mdm-check"' | $out/bin/misterdownloadmanager-nmhost | grep -a '"ok"'
+    printf '\013\000\000\000"mdm-check"' | $out/bin/misterdownloadmanager-nmhost chrome-extension://ejoleppdfgjdndddcjoehopknmlglojp/ | grep -a '"ok"'
     runHook postInstallCheck
   '';
 

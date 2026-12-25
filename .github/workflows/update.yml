@@ -1,0 +1,52 @@
+# Looks for new releases. One that is signed by its maker, builds and starts goes to the branch `update`, from
+# where the monorepo takes it (this repository only mirrors a part of that one); a little later it is in `main`.
+name: update
+on:
+  schedule:
+    - cron: "7 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      nixpkgs:
+        description: Newer nixpkgs too
+        type: boolean
+        default: false
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NIXPKGS: ${{ inputs.nixpkgs }}
+        run: |
+          ./update | tee "$RUNNER_TEMP/news"
+          # What programs lean on (yt-dlp for one) ages too: once it is a week old.
+          made=$(jq .nodes.nixpkgs.locked.lastModified flake.lock)
+          if [ "$NIXPKGS" = true ] || [ $(( $(date +%s) - made )) -gt $(( 7 * 86400 )) ]; then
+            echo "nixpkgs of $(date -u +%F)" >> "$RUNNER_TEMP/news"
+          fi
+          [ -s "$RUNNER_TEMP/news" ] && echo "news=yes" >> "$GITHUB_OUTPUT" || true
+      - if: steps.look.outputs.news
+        run: |
+          .github/install-nix
+          PATH="$HOME/.nix-profile/bin:$PATH"
+          if grep -q "^nixpkgs" "$RUNNER_TEMP/news"; then nix flake update; fi
+          nix flake check --print-build-logs
+      - if: steps.look.outputs.news
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A pkgs flake.lock
+          git diff --cached --quiet && exit 0
+          git commit --quiet --message "$(paste -sd ';' "$RUNNER_TEMP/news" | sed 's/;/; /g')"
+          git push --force origin HEAD:refs/heads/update

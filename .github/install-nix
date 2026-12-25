@@ -1,0 +1,11 @@
+#!/bin/sh
+# Nix from its makers, exactly this version. (Its installer checks what it downloads.)
+set -eu
+version=2.36.1
+sha256=70747cfedea7aa9306e0aed7344736d95602c7c85578a2d4b5f23e9a3f1bcd36
+curl -sSfL -o "$RUNNER_TEMP/install-nix" "https://releases.nixos.org/nix/nix-$version/install"
+echo "$sha256  $RUNNER_TEMP/install-nix" | sha256sum -c
+sh "$RUNNER_TEMP/install-nix" --no-daemon --no-channel-add --no-modify-profile
+mkdir -p ~/.config/nix
+echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
+echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
